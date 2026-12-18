@@ -1,0 +1,1605 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bStocks 40/60 Two-Bucket Portfolio Tracker</title>
+  <!-- Google Fonts: Geist & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Geist', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            base: '#09090b',
+            surface: '#111114',
+            elevated: '#18181c',
+            emeraldAccent: '#10b981',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Performance-first styling: zero backdrop-blur, zero heavy box-shadows, crisp tabular numerals */
+    body {
+      background-color: #09090b;
+      color: #f4f4f5;
+      font-family: 'Geist', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    .tabular {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Hide number input spinners for clean dense tables */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #09090b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #27272a;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3f3f46;
+    }
+  </style>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+</head>
+<body class="min-h-[100dvh] bg-[#09090b] text-zinc-100 selection:bg-emerald-500/20 selection:text-emerald-300">
+
+  <!-- Toast Notification Container (Replaces alert/confirm) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- Main Container -->
+  <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 sm:py-7">
+
+    <!-- Top Header & Data Controls -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-zinc-800/80">
+      <div class="flex items-start sm:items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl bg-[#111114] border border-zinc-800/80 flex items-center justify-center shrink-0 text-emerald-500">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18" />
+            <path d="M18 9l-5 5-4-4-3 3" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-semibold tracking-tight text-zinc-100">bStocks 40/60 Allocation Engine</h1>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              Offline LocalStorage
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-zinc-400 mt-0.5">40% Single-ETF Core / 60% Conviction Satellites &middot; Discrepancy &amp; Paycheck Solver</p>
+        </div>
+      </div>
+
+      <!-- Toolbar Actions -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-export-json" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#111114] hover:bg-zinc-800/80 text-zinc-300 border border-zinc-800/80 text-xs sm:text-sm font-medium transition-colors cursor-pointer" title="Export JSON snapshot">
+          <svg class="w-4 h-4 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          Export JSON
+        </button>
+        <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#111114] hover:bg-zinc-800/80 text-zinc-300 border border-zinc-800/80 text-xs sm:text-sm font-medium transition-colors cursor-pointer" title="Import JSON snapshot">
+          <svg class="w-4 h-4 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          Import
+          <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="btn-clear-all" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#111114] hover:bg-rose-950/40 text-zinc-400 hover:text-rose-300 border border-zinc-800/80 text-xs sm:text-sm font-medium transition-colors cursor-pointer" title="Clear all positions to empty state">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+            <path d="M10 11v6M14 11v6" />
+          </svg>
+          Clear All
+        </button>
+      </div>
+    </header>
+
+    <!-- Top KPI Summary Strip -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-5">
+      <!-- KPI 1: Total Portfolio Value -->
+      <div class="bg-[#111114] border border-zinc-800/80 rounded-xl p-4">
+        <div class="flex items-center justify-between text-xs text-zinc-400">
+          <span>Total Portfolio Value</span>
+          <span class="tabular text-[11px] text-zinc-500">USD / USDT</span>
+        </div>
+        <div id="kpi-total-value" class="tabular text-2xl sm:text-3xl font-bold text-zinc-100 mt-1.5">$0.00</div>
+        <div id="kpi-position-count" class="tabular text-xs mt-1 text-zinc-400">0 active positions</div>
+      </div>
+
+      <!-- KPI 2: Bucket 1 Core Allocation -->
+      <div class="bg-[#111114] border border-zinc-800/80 rounded-xl p-4">
+        <div class="flex items-center justify-between text-xs text-zinc-400">
+          <span>Bucket 1: Core</span>
+          <span class="tabular px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Goal 40.0%</span>
+        </div>
+        <div class="flex items-baseline gap-2 mt-1.5">
+          <span id="kpi-core-pct" class="tabular text-2xl sm:text-3xl font-bold text-zinc-100">0.0%</span>
+          <span id="kpi-core-val" class="tabular text-xs text-zinc-400">($0.00)</span>
+        </div>
+        <div id="kpi-core-delta" class="tabular text-xs mt-1 text-zinc-400">Add a Core ETF (e.g. QQQB)</div>
+      </div>
+
+      <!-- KPI 3: Bucket 2 Satellites Allocation -->
+      <div class="bg-[#111114] border border-zinc-800/80 rounded-xl p-4">
+        <div class="flex items-center justify-between text-xs text-zinc-400">
+          <span>Bucket 2: Satellites</span>
+          <span id="kpi-sat-slots" class="tabular text-[11px] text-zinc-400">0 / 12 slots</span>
+        </div>
+        <div class="flex items-baseline gap-2 mt-1.5">
+          <span id="kpi-sat-pct" class="tabular text-2xl sm:text-3xl font-bold text-zinc-100">0.0%</span>
+          <span id="kpi-sat-val" class="tabular text-xs text-zinc-400">($0.00)</span>
+        </div>
+        <div id="kpi-sat-target-sum" class="tabular text-xs mt-1 text-zinc-400">Assigned Targets: 0.0% / 60.0%</div>
+      </div>
+
+      <!-- KPI 4: Discrepancy Status -->
+      <div class="bg-[#111114] border border-zinc-800/80 rounded-xl p-4">
+        <div class="flex items-center justify-between text-xs text-zinc-400">
+          <span>Alignment Status</span>
+          <span id="kpi-status-pill" class="px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-800 text-zinc-400">Empty</span>
+        </div>
+        <div id="kpi-min-injection" class="tabular text-2xl sm:text-3xl font-bold text-zinc-100 mt-1.5">$0.00</div>
+        <div id="kpi-min-injection-sub" class="text-xs mt-1 text-zinc-400">Min injection to fix drift</div>
+      </div>
+    </section>
+
+    <!-- Proportional Allocation Bar -->
+    <section class="mt-4 bg-[#111114] border border-zinc-800/80 rounded-xl p-3.5 sm:p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
+        <span class="font-medium text-zinc-300">Live Bucket Distribution vs. 40% Core / 60% Satellite Target</span>
+        <div class="flex flex-wrap items-center gap-3 text-[11px] text-zinc-400">
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Core (40%)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-zinc-200"></span> Satellites (60%)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-zinc-600"></span> Unallocated / Empty</span>
+        </div>
+      </div>
+      <div class="w-full h-2.5 rounded-full bg-[#09090b] border border-zinc-800/80 overflow-hidden flex">
+        <div id="bar-core-fill" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+        <div id="bar-sat-fill" class="h-full bg-zinc-200 transition-all duration-300" style="width: 0%"></div>
+      </div>
+    </section>
+
+    <!-- Asymmetric 2-Column Main Grid (7fr / 5fr on Desktop) -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-5 mt-5 items-start">
+
+      <!-- LEFT COLUMN (7/12): Inline Position Entry Form & Live Holdings Table -->
+      <div class="lg:col-span-7 flex flex-col gap-5">
+
+        <!-- Inline Quick-Add Position Form (Quantity & Price) -->
+        <div class="bg-[#111114] border border-zinc-800/80 rounded-xl p-4 sm:p-5">
+          <div class="flex items-center justify-between pb-3 border-b border-zinc-800/80">
+            <div>
+              <h2 class="text-base font-semibold text-zinc-100">Add bStock Position</h2>
+              <p class="text-xs text-zinc-400">Enter Ticker, Bucket/Conviction Tier, Quantity, and Current Price</p>
+            </div>
+            <span id="form-preview-value" class="tabular text-xs font-semibold px-2.5 py-1 rounded-lg bg-[#09090b] border border-zinc-800 text-emerald-400">
+              Value: $0.00
+            </span>
+          </div>
+
+          <form id="quick-add-form" class="grid grid-cols-1 sm:grid-cols-12 gap-3 mt-4">
+            <!-- Ticker -->
+            <div class="sm:col-span-3">
+              <label for="add-ticker" class="block text-[11px] font-medium text-zinc-400 mb-1">Ticker</label>
+              <input
+                id="add-ticker"
+                type="text"
+                required
+                placeholder="QQQB"
+                class="tabular uppercase w-full px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-800 focus:border-emerald-500 focus:outline-none text-sm text-zinc-100 placeholder:text-zinc-600"
+              />
+            </div>
+
+            <!-- Bucket / Conviction Tier -->
+            <div class="sm:col-span-5">
+              <label for="add-tier" class="block text-[11px] font-medium text-zinc-400 mb-1">Bucket &amp; Conviction Tier</label>
+              <select
+                id="add-tier"
+                class="w-full px-2.5 py-2 rounded-lg bg-[#09090b] border border-zinc-800 focus:border-emerald-500 focus:outline-none text-xs sm:text-sm text-zinc-100"
+              >
+                <option value="core">Core: Single-ETF (40.0%)</option>
+                <option value="max">Satellite: Max Conviction (10.0%)</option>
+                <option value="high">Satellite: High Conviction (7%–10%)</option>
+                <option value="clear" selected>Satellite: Clear Thesis (4%–6%)</option>
+                <option value="exploratory">Satellite: Exploratory (1%–3%)</option>
+              </select>
+            </div>
+
+            <!-- Target % (Auto-filled from Tier, editable within tier rules) -->
+            <div class="sm:col-span-4">
+              <label for="add-target-pct" class="block text-[11px] font-medium text-zinc-400 mb-1">Target Weight (%)</label>
+              <div class="relative">
+                <input
+                  id="add-target-pct"
+                  type="number"
+                  step="0.1"
+                  min="0.5"
+                  max="40"
+                  value="5.0"
+                  required
+                  class="tabular w-full pl-3 pr-7 py-2 rounded-lg bg-[#09090b] border border-zinc-800 focus:border-emerald-500 focus:outline-none text-sm text-zinc-100"
+                />
+                <span class="absolute right-2.5 top-1/2 -translate-y-1/2 tabular text-xs text-zinc-500">%</span>
+              </div>
+            </div>
+
+            <!-- Quantity (Shares) -->
+            <div class="sm:col-span-4">
+              <label for="add-qty" class="block text-[11px] font-medium text-zinc-400 mb-1">Quantity (Shares)</label>
+              <input
+                id="add-qty"
+                type="number"
+                step="any"
+                min="0"
+                required
+                placeholder="0.002"
+                class="tabular w-full px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-800 focus:border-emerald-500 focus:outline-none text-sm text-zinc-100 placeholder:text-zinc-600"
+              />
+            </div>
+
+            <!-- Current Price ($ USD/USDT) -->
+            <div class="sm:col-span-4">
+              <label for="add-price" class="block text-[11px] font-medium text-zinc-400 mb-1">Current Price ($)</label>
+              <div class="relative">
+                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 tabular text-xs text-zinc-500">$</span>
+                <input
+                  id="add-price"
+                  type="number"
+                  step="any"
+                  min="0.0001"
+                  required
+                  placeholder="626.53"
+                  class="tabular w-full pl-6 pr-3 py-2 rounded-lg bg-[#09090b] border border-zinc-800 focus:border-emerald-500 focus:outline-none text-sm text-zinc-100 placeholder:text-zinc-600"
+                />
+              </div>
+            </div>
+
+            <!-- Submit Button -->
+            <div class="sm:col-span-4 flex items-end">
+              <button
+                type="submit"
+                class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-sm transition-colors cursor-pointer"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                Add Position
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Holdings & Inline Price/Qty Editor Card -->
+        <div class="bg-[#111114] border border-zinc-800/80 rounded-xl overflow-hidden">
+          <div class="px-4 sm:px-5 py-4 border-b border-zinc-800/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-zinc-100">Active Holdings &amp; Allocation Drift</h2>
+              <p class="text-xs text-zinc-400">Edit Quantity, Price, or Target % directly inline to update calculations live</p>
+            </div>
+            <div id="validation-warnings-pill" class="hidden text-xs font-medium text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 rounded-lg">
+              Cap Warning
+            </div>
+          </div>
+
+          <!-- Validation Alert Banner (if satellite targets > 60% or > 12 satellite slots) -->
+          <div id="portfolio-rules-alert" class="hidden mx-4 mt-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200"></div>
+
+          <!-- Empty State (Shown when positions array is empty) -->
+          <div id="empty-holdings-state" class="p-8 sm:p-10 text-center">
+            <div class="w-11 h-11 rounded-xl bg-[#09090b] border border-zinc-800 flex items-center justify-center mx-auto text-zinc-500">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <path d="M12 8v8M8 12h8" />
+              </svg>
+            </div>
+            <h3 class="text-sm font-semibold text-zinc-200 mt-3">No Positions Added Yet</h3>
+            <p class="text-xs text-zinc-400 max-w-md mx-auto mt-1 leading-relaxed">
+              Your ledger starts clean. Use the form above to add your Core ETF (<span class="tabular text-zinc-300">QQQB</span> at 40%) and your Satellite positions with their exact share quantity and current price.
+            </p>
+          </div>
+
+          <!-- Responsive Table (Hidden when empty) -->
+          <div id="holdings-table-wrapper" class="hidden overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-zinc-800/80 text-[11px] uppercase tracking-wider text-zinc-400 bg-zinc-900/40">
+                  <th class="py-3 px-3.5 font-medium">Asset / Tier</th>
+                  <th class="py-3 px-2.5 font-medium text-right">Quantity</th>
+                  <th class="py-3 px-2.5 font-medium text-right">Price ($)</th>
+                  <th class="py-3 px-2.5 font-medium text-right">Value</th>
+                  <th class="py-3 px-2.5 font-medium text-right">Actual %</th>
+                  <th class="py-3 px-2.5 font-medium text-right">Target %</th>
+                  <th class="py-3 px-3 font-medium text-right">Drift</th>
+                  <th class="py-3 px-2.5 font-medium text-center">Del</th>
+                </tr>
+              </thead>
+              <tbody id="holdings-tbody" class="divide-y divide-zinc-800/60 text-xs sm:text-sm">
+                <!-- Populated dynamically via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- RIGHT COLUMN (5/12): Dual-Mode Discrepancy Solver & Paycheck Distributor -->
+      <div class="lg:col-span-5 flex flex-col gap-5">
+
+        <!-- Dual-Mode Solver Card -->
+        <div class="bg-[#111114] border border-zinc-800/80 rounded-xl p-4 sm:p-5">
+          <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-zinc-800/80">
+            <div>
+              <h2 class="text-base font-semibold text-zinc-100">Discrepancy &amp; Paycheck Solver</h2>
+              <p class="text-xs text-zinc-400">Solve target drift without selling, or split a new paycheck</p>
+            </div>
+          </div>
+
+          <!-- Mode Switcher Tabs -->
+          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#09090b] border border-zinc-800/80 mt-4">
+            <button
+              type="button"
+              id="tab-mode-solver"
+              class="py-2 px-3 rounded-lg text-xs font-semibold bg-[#18181c] text-emerald-400 border border-zinc-700/80 transition-colors cursor-pointer"
+            >
+              1. Fix Discrepancy
+            </button>
+            <button
+              type="button"
+              id="tab-mode-paycheck"
+              class="py-2 px-3 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 border border-transparent transition-colors cursor-pointer"
+            >
+              2. Distribute Paycheck
+            </button>
+          </div>
+
+          <!-- Binance Minimum Order Guard Toggle ($1.00 threshold) -->
+          <div class="mt-3.5 flex items-center justify-between px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-800/80">
+            <div>
+              <span class="text-xs font-medium text-zinc-200 block">Binance bStocks $1.00 Min Order Guard</span>
+              <span class="text-[11px] text-zinc-500">Flags sub-$1 slices &amp; offers consolidated &ge;$1 execution</span>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input id="toggle-min-guard" type="checkbox" checked class="sr-only peer" />
+              <div class="w-9 h-5 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-300 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500 peer-checked:after:bg-zinc-950"></div>
+            </label>
+          </div>
+
+          <!-- MODE A VIEW: Minimum Injection to Solve All Discrepancies (No-Sell Dilution) -->
+          <div id="view-mode-solver" class="mt-4">
+            <div class="p-3.5 rounded-xl bg-[#09090b] border border-zinc-800/80">
+              <div class="flex items-center justify-between text-xs text-zinc-400">
+                <span>Exact Injection Needed to Fix Drift:</span>
+                <span id="solver-status-badge" class="px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-800 text-zinc-300">No Holdings</span>
+              </div>
+              <div class="flex items-baseline justify-between mt-1.5">
+                <span id="solver-required-injection" class="tabular text-2xl font-bold text-emerald-400">$0.00</span>
+                <span id="solver-projected-total" class="tabular text-xs text-zinc-400">New Total: $0.00</span>
+              </div>
+              <p id="solver-explanation" class="text-[11px] text-zinc-500 mt-1.5 leading-relaxed">
+                Computes the minimum fresh USDT needed to bring every underweight asset up to its exact target % without selling overweight positions at a loss.
+              </p>
+            </div>
+
+            <!-- Warning if total assigned target weights != 100% -->
+            <div id="solver-weight-note" class="hidden mt-3 p-3 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 leading-relaxed"></div>
+
+            <!-- Solver Breakdown List -->
+            <div class="mt-4">
+              <div class="flex items-center justify-between text-xs text-zinc-400 mb-2">
+                <span>Required Buy Orders (No-Sell Dilution)</span>
+                <span>Post-Fix Weight</span>
+              </div>
+              <div id="solver-orders-list" class="space-y-2">
+                <div class="p-4 rounded-lg bg-[#09090b] border border-zinc-800/80 text-xs text-zinc-500 text-center">
+                  Add positions on the left to calculate exact discrepancy orders.
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              id="btn-apply-solver"
+              class="hidden mt-4 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+              Apply Full Discrepancy Fix
+            </button>
+          </div>
+
+          <!-- MODE B VIEW: New Paycheck Distributor -->
+          <div id="view-mode-paycheck" class="hidden mt-4">
+            <div>
+              <label for="paycheck-input" class="block text-xs font-medium text-zinc-300 mb-1.5">
+                Incoming Paycheck Amount (USDT)
+              </label>
+              <div class="relative">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 tabular text-sm text-zinc-400">$</span>
+                <input
+                  id="paycheck-input"
+                  type="number"
+                  min="0"
+                  step="0.50"
+                  value="10.00"
+                  class="tabular w-full pl-7 pr-14 py-2.5 rounded-lg bg-[#09090b] border border-zinc-800 focus:border-emerald-500 focus:outline-none text-sm font-semibold text-zinc-100"
+                />
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-zinc-500 font-medium">USDT</span>
+              </div>
+
+              <!-- Quick Preset Chips -->
+              <div class="grid grid-cols-5 gap-1.5 mt-2">
+                <button type="button" data-paycheck="10" class="paycheck-preset tabular py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors cursor-pointer">$10</button>
+                <button type="button" data-paycheck="15" class="paycheck-preset tabular py-1.5 rounded-lg text-xs font-medium bg-[#09090b] text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition-colors cursor-pointer">$15</button>
+                <button type="button" data-paycheck="25" class="paycheck-preset tabular py-1.5 rounded-lg text-xs font-medium bg-[#09090b] text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition-colors cursor-pointer">$25</button>
+                <button type="button" data-paycheck="50" class="paycheck-preset tabular py-1.5 rounded-lg text-xs font-medium bg-[#09090b] text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition-colors cursor-pointer">$50</button>
+                <button type="button" data-paycheck="100" class="paycheck-preset tabular py-1.5 rounded-lg text-xs font-medium bg-[#09090b] text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition-colors cursor-pointer">$100</button>
+              </div>
+            </div>
+
+            <!-- Routing Mode Indicator -->
+            <div id="paycheck-routing-banner" class="mt-3.5 p-3 rounded-lg bg-[#09090b] border border-zinc-800/80 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-zinc-400">Distribution Strategy:</span>
+                <span id="paycheck-strategy-label" class="font-semibold text-emerald-400">Target Weight Split</span>
+              </div>
+              <p id="paycheck-strategy-desc" class="text-[11px] text-zinc-500 mt-1">
+                When balanced, distributes paycheck according to exact target weights (40% Core + individual Satellite % targets).
+              </p>
+            </div>
+
+            <!-- Min Order Guard Alert inside Paycheck View -->
+            <div id="paycheck-min-warning" class="hidden mt-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 leading-relaxed"></div>
+
+            <!-- Paycheck Orders List -->
+            <div class="mt-4">
+              <div class="flex items-center justify-between text-xs text-zinc-400 mb-2">
+                <span>Paycheck Split Orders</span>
+                <span>Post-Buy Weight</span>
+              </div>
+              <div id="paycheck-orders-list" class="space-y-2">
+                <div class="p-4 rounded-lg bg-[#09090b] border border-zinc-800/80 text-xs text-zinc-500 text-center">
+                  Add positions to calculate paycheck distribution.
+                </div>
+              </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div id="paycheck-actions-row" class="hidden mt-4 pt-3 border-t border-zinc-800/80 flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                id="btn-apply-paycheck-exact"
+                class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                Apply Exact Split
+              </button>
+              <button
+                type="button"
+                id="btn-apply-paycheck-consolidated"
+                class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg bg-[#09090b] hover:bg-zinc-800 text-zinc-200 border border-zinc-700 font-medium text-xs transition-colors cursor-pointer"
+                title="Executes only orders >= $1.00 and holds sub-$1 slices in unallocated USDT cash"
+              >
+                Apply &ge;$1 Only
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Two-Bucket Rules & Tier Reference Card -->
+        <div class="bg-[#111114] border border-zinc-800/80 rounded-xl p-4 sm:p-5">
+          <h3 class="text-sm font-semibold text-zinc-100 pb-2.5 border-b border-zinc-800/80">40/60 Conviction Tier Rules</h3>
+          <div class="divide-y divide-zinc-800/60 text-xs mt-1">
+            <div class="py-2 flex items-center justify-between">
+              <span class="text-emerald-400 font-medium">Bucket 1: Core (Single-ETF)</span>
+              <span class="tabular text-zinc-300">40.0% fixed bucket</span>
+            </div>
+            <div class="py-2 flex items-center justify-between">
+              <span class="text-zinc-200">Satellite: Max Conviction (max 2)</span>
+              <span class="tabular text-zinc-400">10.0% exact / slot</span>
+            </div>
+            <div class="py-2 flex items-center justify-between">
+              <span class="text-zinc-200">Satellite: High Conviction (max 2)</span>
+              <span class="tabular text-zinc-400">7.0% – 10.0% / slot</span>
+            </div>
+            <div class="py-2 flex items-center justify-between">
+              <span class="text-zinc-200">Satellite: Clear Thesis (max 3)</span>
+              <span class="tabular text-zinc-400">4.0% – 6.0% / slot</span>
+            </div>
+            <div class="py-2 flex items-center justify-between">
+              <span class="text-zinc-200">Satellite: Exploratory (max 5)</span>
+              <span class="tabular text-zinc-400">1.0% – 3.0% / slot</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Application Logic -->
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'bstocks_two_bucket_empty_v2';
+
+      // Tier metadata and validation constraints
+      const TIER_META = {
+        core: {
+          label: 'Core (40%)',
+          bucket: 'core',
+          defaultPct: 40.0,
+          minPct: 40.0,
+          maxPct: 40.0,
+          maxSlots: 1,
+          badgeClass: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+        },
+        max: {
+          label: 'Max Conv.',
+          bucket: 'satellite',
+          defaultPct: 10.0,
+          minPct: 10.0,
+          maxPct: 10.0,
+          maxSlots: 2,
+          badgeClass: 'bg-zinc-800 text-zinc-200 border-zinc-700'
+        },
+        high: {
+          label: 'High Conv.',
+          bucket: 'satellite',
+          defaultPct: 7.5,
+          minPct: 7.0,
+          maxPct: 10.0,
+          maxSlots: 2,
+          badgeClass: 'bg-zinc-800/80 text-zinc-300 border-zinc-700/80'
+        },
+        clear: {
+          label: 'Clear Thesis',
+          bucket: 'satellite',
+          defaultPct: 5.0,
+          minPct: 4.0,
+          maxPct: 6.0,
+          maxSlots: 3,
+          badgeClass: 'bg-zinc-900 text-zinc-300 border-zinc-800'
+        },
+        exploratory: {
+          label: 'Exploratory',
+          bucket: 'satellite',
+          defaultPct: 2.0,
+          minPct: 1.0,
+          maxPct: 3.0,
+          maxSlots: 5,
+          badgeClass: 'bg-zinc-900 text-zinc-400 border-zinc-800'
+        }
+      };
+
+      // Clean EMPTY default state as requested
+      const EMPTY_DEFAULT_STATE = {
+        positions: [],
+        activeTab: 'solver', // 'solver' | 'paycheck'
+        paycheckAmount: 10.00,
+        minOrderGuard: true
+      };
+
+      let state = loadState();
+      let lastSolverResult = null;
+      let lastPaycheckResult = null;
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return JSON.parse(JSON.stringify(EMPTY_DEFAULT_STATE));
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed.positions)) {
+            return JSON.parse(JSON.stringify(EMPTY_DEFAULT_STATE));
+          }
+          return {
+            positions: parsed.positions,
+            activeTab: parsed.activeTab || 'solver',
+            paycheckAmount: typeof parsed.paycheckAmount === 'number' ? parsed.paycheckAmount : 10.00,
+            minOrderGuard: typeof parsed.minOrderGuard === 'boolean' ? parsed.minOrderGuard : true
+          };
+        } catch (err) {
+          console.error('LocalStorage load fallback:', err);
+          return JSON.parse(JSON.stringify(EMPTY_DEFAULT_STATE));
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          showToast('Browser storage warning: could not persist state.', 'amber');
+        }
+      }
+
+      // Formatting helpers
+      function fmtUSD(val) {
+        const num = Number(val) || 0;
+        return '$' + num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function fmtQty(val) {
+        const num = Number(val) || 0;
+        if (num === 0) return '0';
+        return Number(num.toFixed(6)).toString();
+      }
+
+      function escapeHTML(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Non-blocking Toast Banner (Zero alert/confirm)
+      function showToast(message, tone = 'emerald') {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        const borderClass = tone === 'amber'
+          ? 'border-amber-500/40 text-amber-200'
+          : tone === 'rose'
+          ? 'border-rose-500/40 text-rose-200'
+          : 'border-emerald-500/40 text-emerald-200';
+
+        toast.className = `pointer-events-auto bg-[#111114] border ${borderClass} rounded-xl px-4 py-3 text-xs sm:text-sm font-medium flex items-center justify-between gap-3`;
+        toast.innerHTML = `
+          <span>${escapeHTML(message)}</span>
+          <button type="button" class="text-zinc-400 hover:text-zinc-100 text-xs cursor-pointer">Dismiss</button>
+        `;
+        toast.querySelector('button').addEventListener('click', () => toast.remove());
+        container.appendChild(toast);
+        setTimeout(() => {
+          if (toast.parentNode) toast.remove();
+        }, 4000);
+      }
+
+      // Core Portfolio Calculations
+      function computePortfolioMetrics() {
+        let totalValue = 0;
+        let coreValue = 0;
+        let satValue = 0;
+        let satCount = 0;
+        let satTargetPctSum = 0;
+        let coreTargetPctSum = 0;
+        const warnings = [];
+
+        const enriched = state.positions.map(pos => {
+          const qty = Math.max(0, Number(pos.qty) || 0);
+          const price = Math.max(0, Number(pos.price) || 0);
+          const value = qty * price;
+          const targetPct = Math.max(0, Number(pos.targetPct) || 0);
+          const meta = TIER_META[pos.tier] || TIER_META.clear;
+
+          totalValue += value;
+          if (meta.bucket === 'core') {
+            coreValue += value;
+            coreTargetPctSum += targetPct;
+          } else {
+            satValue += value;
+            satCount += 1;
+            satTargetPctSum += targetPct;
+          }
+
+          return {
+            ...pos,
+            qty,
+            price,
+            value,
+            targetPct,
+            meta
+          };
+        });
+
+        // Second pass for weights and drift
+        enriched.forEach(item => {
+          item.actualPct = totalValue > 0 ? (item.value / totalValue) * 100 : 0;
+          item.targetValue = totalValue * (item.targetPct / 100);
+          item.driftValue = item.value - item.targetValue; // negative = underweight, positive = overweight
+          item.driftPct = item.actualPct - item.targetPct;
+
+          // Tier range check
+          if (item.meta.bucket === 'satellite') {
+            if (item.targetPct > 10.001) {
+              warnings.push(`${item.ticker}: target ${item.targetPct}% exceeds 10% individual cap.`);
+            } else if (item.targetPct < item.meta.minPct - 0.001 || item.targetPct > item.meta.maxPct + 0.001) {
+              warnings.push(`${item.ticker}: target ${item.targetPct}% is outside ${item.meta.label} band (${item.meta.minPct}%–${item.meta.maxPct}%).`);
+            }
+          }
+        });
+
+        if (satCount > 12) {
+          warnings.push(`Satellite slot count (${satCount}) exceeds your 12-position maximum.`);
+        }
+        if (satTargetPctSum > 60.01) {
+          warnings.push(`Sum of Satellite targets (${satTargetPctSum.toFixed(1)}%) exceeds the 60.0% Satellite bucket cap.`);
+        }
+
+        const corePct = totalValue > 0 ? (coreValue / totalValue) * 100 : 0;
+        const satPct = totalValue > 0 ? (satValue / totalValue) * 100 : 0;
+
+        return {
+          items: enriched,
+          totalValue,
+          coreValue,
+          corePct,
+          coreTargetPctSum,
+          satValue,
+          satPct,
+          satCount,
+          satTargetPctSum,
+          warnings
+        };
+      }
+
+      // MODE A: Discrepancy Solver (Minimum Fresh Injection to Bring Every Underweight Position to Target Without Selling)
+      function solveMinimumInjection(metrics) {
+        if (metrics.items.length === 0) {
+          return {
+            hasHoldings: false,
+            requiredInjection: 0,
+            projectedTotal: 0,
+            isBalanced: true,
+            totalAssignedPct: 0,
+            unassignedReservePct: 0,
+            orders: []
+          };
+        }
+
+        // For every asset with targetPct > 0:
+        // To ensure PostBuyValue_i >= PostBuyTotal * (targetPct_i / 100) without selling overweight assets:
+        // PostBuyTotal >= CurrentValue_i / (targetPct_i / 100)
+        let requiredTotal = metrics.totalValue;
+        let totalAssignedPct = 0;
+
+        metrics.items.forEach(item => {
+          if (item.targetPct > 0) {
+            totalAssignedPct += item.targetPct;
+            const impliedTotal = item.value / (item.targetPct / 100);
+            if (impliedTotal > requiredTotal) {
+              requiredTotal = impliedTotal;
+            }
+          }
+        });
+
+        const orders = [];
+        let sumBuyOrders = 0;
+
+        metrics.items.forEach(item => {
+          const targetValAtRequired = requiredTotal * (item.targetPct / 100);
+          const buyNeeded = Math.max(0, targetValAtRequired - item.value);
+          const cleanBuy = buyNeeded >= 0.005 ? Number(buyNeeded.toFixed(2)) : 0;
+          sumBuyOrders += cleanBuy;
+
+          orders.push({
+            id: item.id,
+            ticker: item.ticker,
+            tierLabel: item.meta.label,
+            price: item.price,
+            currentVal: item.value,
+            buyAmount: cleanBuy,
+            postVal: item.value + cleanBuy,
+            targetPct: item.targetPct,
+            isAnchorOverweight: cleanBuy === 0 && item.value > 0
+          });
+        });
+
+        // If assigned targets sum to less than 100% (e.g. Core 40% + 2 Satellites at 10% each = 60%, leaving 40% unfilled satellite capacity),
+        // the unallocated percentage stays as liquid USDT dry powder so the overweight asset dilutes to its exact target %.
+        const finalProjectedTotal = Math.max(requiredTotal, metrics.totalValue + sumBuyOrders);
+        const reserveNeeded = Math.max(0, Number((finalProjectedTotal - metrics.totalValue - sumBuyOrders).toFixed(2)));
+        const totalInjection = Number((sumBuyOrders + reserveNeeded).toFixed(2));
+
+        if (reserveNeeded > 0) {
+          orders.push({
+            id: 'unallocated-reserve',
+            ticker: 'USDT RESERVE',
+            tierLabel: 'Unfilled Satellite Slots',
+            price: 1.0,
+            currentVal: 0,
+            buyAmount: reserveNeeded,
+            postVal: reserveNeeded,
+            targetPct: Math.max(0, 100 - totalAssignedPct),
+            isReserve: true
+          });
+        }
+
+        const effectiveTotal = metrics.totalValue + totalInjection;
+        orders.forEach(o => {
+          o.postPct = effectiveTotal > 0 ? (o.postVal / effectiveTotal) * 100 : 0;
+        });
+
+        // Consider balanced if total injection needed is less than $0.05
+        const isBalanced = totalInjection < 0.05;
+
+        return {
+          hasHoldings: true,
+          requiredInjection: totalInjection,
+          projectedTotal: effectiveTotal,
+          isBalanced,
+          totalAssignedPct,
+          unassignedReservePct: Math.max(0, 100 - totalAssignedPct),
+          orders
+        };
+      }
+
+      // MODE B: New Paycheck Distributor
+      // - If discrepancies exist: prioritizes closing dollar deficits proportionally (no-loss dilution).
+      // - If everything is balanced: distributes according to exact target weights (40% Core + individual Satellite % targets).
+      function calculatePaycheckDistribution(metrics, paycheckAmount, solverResult) {
+        const deposit = Math.max(0, Number(paycheckAmount) || 0);
+        if (metrics.items.length === 0) {
+          return {
+            hasHoldings: false,
+            deposit,
+            projectedTotal: deposit,
+            mode: 'empty',
+            orders: [],
+            microOrders: []
+          };
+        }
+
+        const projectedTotal = metrics.totalValue + deposit;
+        const orders = [];
+        let remaining = deposit;
+
+        if (!solverResult.isBalanced && metrics.totalValue > 0) {
+          // DISCREPANCY MODE: Route paycheck toward positions that are below their projected target value
+          const deficits = [];
+          let totalDeficit = 0;
+
+          metrics.items.forEach(item => {
+            const desiredVal = projectedTotal * (item.targetPct / 100);
+            const deficit = Math.max(0, desiredVal - item.value);
+            deficits.push({ item, deficit });
+            totalDeficit += deficit;
+          });
+
+          deficits.forEach(({ item, deficit }) => {
+            let alloc = 0;
+            if (deficit > 0 && totalDeficit > 0 && remaining > 0) {
+              alloc = Math.min(deficit, deposit * (deficit / totalDeficit));
+              alloc = Math.min(remaining, Number(alloc.toFixed(2)));
+              remaining = Number((remaining - alloc).toFixed(2));
+            }
+            orders.push({
+              id: item.id,
+              ticker: item.ticker,
+              tierLabel: item.meta.label,
+              price: item.price,
+              currentVal: item.value,
+              buyAmount: alloc,
+              postVal: item.value + alloc,
+              targetPct: item.targetPct,
+              isHold: alloc === 0
+            });
+          });
+
+          // Any leftover goes to unallocated USDT reserve for empty satellite slots
+          if (remaining > 0) {
+            orders.push({
+              id: 'unallocated-reserve',
+              ticker: 'USDT RESERVE',
+              tierLabel: 'Unfilled Satellite Reserve',
+              price: 1.0,
+              currentVal: 0,
+              buyAmount: remaining,
+              postVal: remaining,
+              targetPct: Math.max(0, 100 - solverResult.totalAssignedPct),
+              isReserve: true
+            });
+          }
+
+          orders.forEach(o => {
+            o.postPct = projectedTotal > 0 ? (o.postVal / projectedTotal) * 100 : 0;
+          });
+
+          const microOrders = orders.filter(o => !o.isReserve && o.buyAmount > 0 && o.buyAmount < 1.0);
+          return {
+            hasHoldings: true,
+            deposit,
+            projectedTotal,
+            mode: 'dilution',
+            orders,
+            microOrders
+          };
+        } else {
+          // BALANCED MODE (or $0 starting portfolio): Distribute by exact Target % weights
+          metrics.items.forEach(item => {
+            let alloc = Number((deposit * (item.targetPct / 100)).toFixed(2));
+            alloc = Math.min(remaining, alloc);
+            remaining = Number((remaining - alloc).toFixed(2));
+
+            orders.push({
+              id: item.id,
+              ticker: item.ticker,
+              tierLabel: item.meta.label,
+              price: item.price,
+              currentVal: item.value,
+              buyAmount: alloc,
+              postVal: item.value + alloc,
+              targetPct: item.targetPct,
+              isHold: alloc === 0
+            });
+          });
+
+          if (remaining > 0) {
+            orders.push({
+              id: 'unallocated-reserve',
+              ticker: 'USDT RESERVE',
+              tierLabel: 'Unfilled Satellite Reserve',
+              price: 1.0,
+              currentVal: 0,
+              buyAmount: remaining,
+              postVal: remaining,
+              targetPct: Math.max(0, 100 - solverResult.totalAssignedPct),
+              isReserve: true
+            });
+          }
+
+          orders.forEach(o => {
+            o.postPct = projectedTotal > 0 ? (o.postVal / projectedTotal) * 100 : 0;
+          });
+
+          const microOrders = orders.filter(o => !o.isReserve && o.buyAmount > 0 && o.buyAmount < 1.0);
+          return {
+            hasHoldings: true,
+            deposit,
+            projectedTotal,
+            mode: 'target_split',
+            orders,
+            microOrders
+          };
+        }
+      }
+
+      // Render UI
+      function renderAll() {
+        const metrics = computePortfolioMetrics();
+        const solver = solveMinimumInjection(metrics);
+        const paycheck = calculatePaycheckDistribution(metrics, state.paycheckAmount, solver);
+
+        lastSolverResult = solver;
+        lastPaycheckResult = paycheck;
+
+        renderKPIs(metrics, solver);
+        renderHoldingsTable(metrics);
+        renderSolverView(metrics, solver);
+        renderPaycheckView(paycheck);
+        syncTabsAndControls();
+      }
+
+      function renderKPIs(metrics, solver) {
+        document.getElementById('kpi-total-value').textContent = fmtUSD(metrics.totalValue);
+        document.getElementById('kpi-position-count').textContent = `${metrics.items.length} active position${metrics.items.length === 1 ? '' : 's'}`;
+
+        // Core KPI
+        document.getElementById('kpi-core-pct').textContent = `${metrics.corePct.toFixed(1)}%`;
+        document.getElementById('kpi-core-val').textContent = `(${fmtUSD(metrics.coreValue)})`;
+        const coreDeltaEl = document.getElementById('kpi-core-delta');
+        if (metrics.items.length === 0) {
+          coreDeltaEl.textContent = 'Add a Core ETF (e.g. QQQB)';
+          coreDeltaEl.className = 'tabular text-xs mt-1 text-zinc-400';
+        } else {
+          const coreDiff = metrics.coreValue - metrics.totalValue * 0.40;
+          if (Math.abs(coreDiff) < 0.05) {
+            coreDeltaEl.textContent = 'Aligned with 40.0% target';
+            coreDeltaEl.className = 'tabular text-xs mt-1 text-emerald-400';
+          } else if (coreDiff < 0) {
+            coreDeltaEl.textContent = `Underweight by ${fmtUSD(Math.abs(coreDiff))}`;
+            coreDeltaEl.className = 'tabular text-xs mt-1 text-amber-400';
+          } else {
+            coreDeltaEl.textContent = `Overweight by ${fmtUSD(coreDiff)}`;
+            coreDeltaEl.className = 'tabular text-xs mt-1 text-amber-400';
+          }
+        }
+
+        // Satellites KPI
+        document.getElementById('kpi-sat-pct').textContent = `${metrics.satPct.toFixed(1)}%`;
+        document.getElementById('kpi-sat-val').textContent = `(${fmtUSD(metrics.satValue)})`;
+        document.getElementById('kpi-sat-slots').textContent = `${metrics.satCount} / 12 slots`;
+        const satSumEl = document.getElementById('kpi-sat-target-sum');
+        satSumEl.textContent = `Assigned Targets: ${metrics.satTargetPctSum.toFixed(1)}% / 60.0%`;
+        satSumEl.className = metrics.satTargetPctSum > 60.01
+          ? 'tabular text-xs mt-1 text-rose-400 font-medium'
+          : 'tabular text-xs mt-1 text-zinc-400';
+
+        // Alignment / Min Injection KPI
+        const minInjEl = document.getElementById('kpi-min-injection');
+        const minSubEl = document.getElementById('kpi-min-injection-sub');
+        const pillEl = document.getElementById('kpi-status-pill');
+
+        minInjEl.textContent = fmtUSD(solver.requiredInjection);
+        if (!solver.hasHoldings) {
+          pillEl.textContent = 'Empty';
+          pillEl.className = 'px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-800 text-zinc-400';
+          minSubEl.textContent = 'Add positions to begin';
+        } else if (solver.isBalanced) {
+          pillEl.textContent = 'Balanced';
+          pillEl.className = 'px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/25';
+          minSubEl.textContent = 'All positions match targets';
+        } else {
+          pillEl.textContent = 'Drift Detected';
+          pillEl.className = 'px-2 py-0.5 rounded text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/25';
+          minSubEl.textContent = 'Fresh USDT needed to solve drift';
+        }
+
+        // Update Top Proportional Bar
+        document.getElementById('bar-core-fill').style.width = `${Math.min(100, metrics.corePct)}%`;
+        document.getElementById('bar-sat-fill').style.width = `${Math.min(100 - Math.min(100, metrics.corePct), metrics.satPct)}%`;
+      }
+
+      function renderHoldingsTable(metrics) {
+        const emptyEl = document.getElementById('empty-holdings-state');
+        const tableWrap = document.getElementById('holdings-table-wrapper');
+        const tbody = document.getElementById('holdings-tbody');
+        const alertBanner = document.getElementById('portfolio-rules-alert');
+        const warnPill = document.getElementById('validation-warnings-pill');
+
+        if (metrics.warnings.length > 0) {
+          alertBanner.classList.remove('hidden');
+          alertBanner.innerHTML = metrics.warnings.map(w => `<div>&bull; ${escapeHTML(w)}</div>`).join('');
+          warnPill.classList.remove('hidden');
+          warnPill.textContent = `${metrics.warnings.length} Rule Alert${metrics.warnings.length > 1 ? 's' : ''}`;
+        } else {
+          alertBanner.classList.add('hidden');
+          warnPill.classList.add('hidden');
+        }
+
+        if (metrics.items.length === 0) {
+          emptyEl.classList.remove('hidden');
+          tableWrap.classList.add('hidden');
+          tbody.innerHTML = '';
+          return;
+        }
+
+        emptyEl.classList.add('hidden');
+        tableWrap.classList.remove('hidden');
+        tbody.innerHTML = '';
+
+        metrics.items.forEach(item => {
+          const isOver = item.driftValue > 0.04;
+          const isUnder = item.driftValue < -0.04;
+          const driftColor = isOver
+            ? 'text-rose-400'
+            : isUnder
+            ? 'text-amber-300'
+            : 'text-emerald-400';
+
+          const driftSign = item.driftValue > 0 ? '+' : item.driftValue < 0 ? '-' : '';
+          const driftText = Math.abs(item.driftValue) < 0.02
+            ? 'On Target'
+            : `${driftSign}${fmtUSD(Math.abs(item.driftValue))}`;
+
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-zinc-900/50 transition-colors';
+          tr.innerHTML = `
+            <td class="py-2.5 px-3.5">
+              <div class="tabular font-semibold text-zinc-100">${escapeHTML(item.ticker)}</div>
+              <span class="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-medium border ${item.meta.badgeClass}">
+                ${escapeHTML(item.meta.label)}
+              </span>
+            </td>
+            <td class="py-2.5 px-2.5 text-right">
+              <input
+                type="number"
+                step="any"
+                min="0"
+                value="${fmtQty(item.qty)}"
+                data-id="${item.id}"
+                data-field="qty"
+                aria-label="Quantity for ${escapeHTML(item.ticker)}"
+                class="inline-pos-input tabular w-20 sm:w-24 px-2 py-1 rounded bg-[#09090b] border border-zinc-800 hover:border-zinc-700 focus:border-emerald-500 focus:outline-none text-right text-xs text-zinc-100"
+              />
+            </td>
+            <td class="py-2.5 px-2.5 text-right">
+              <input
+                type="number"
+                step="any"
+                min="0"
+                value="${item.price}"
+                data-id="${item.id}"
+                data-field="price"
+                aria-label="Price for ${escapeHTML(item.ticker)}"
+                class="inline-pos-input tabular w-20 sm:w-24 px-2 py-1 rounded bg-[#09090b] border border-zinc-800 hover:border-zinc-700 focus:border-emerald-500 focus:outline-none text-right text-xs text-zinc-100"
+              />
+            </td>
+            <td class="py-2.5 px-2.5 text-right tabular font-semibold text-zinc-100">
+              ${fmtUSD(item.value)}
+            </td>
+            <td class="py-2.5 px-2.5 text-right tabular text-zinc-200">
+              ${item.actualPct.toFixed(1)}%
+            </td>
+            <td class="py-2.5 px-2.5 text-right">
+              <div class="inline-flex items-center justify-end gap-0.5">
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0.5"
+                  max="40"
+                  value="${item.targetPct}"
+                  data-id="${item.id}"
+                  data-field="targetPct"
+                  aria-label="Target percentage for ${escapeHTML(item.ticker)}"
+                  class="inline-pos-input tabular w-14 px-1.5 py-1 rounded bg-[#09090b] border border-zinc-800 hover:border-zinc-700 focus:border-emerald-500 focus:outline-none text-right text-xs text-emerald-400 font-medium"
+                />
+                <span class="tabular text-[11px] text-zinc-500">%</span>
+              </div>
+            </td>
+            <td class="py-2.5 px-3 text-right tabular text-xs font-medium ${driftColor}">
+              <div>${driftText}</div>
+              <div class="text-[10px] text-zinc-500">${item.driftPct >= 0 ? '+' : ''}${item.driftPct.toFixed(1)}%</div>
+            </td>
+            <td class="py-2.5 px-2.5 text-center">
+              <button
+                type="button"
+                data-delete-id="${item.id}"
+                class="btn-delete-row p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-950/30 transition-colors cursor-pointer"
+                title="Remove ${escapeHTML(item.ticker)}"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        // Attach inline edit listeners (on change/blur so typing decimals is smooth)
+        document.querySelectorAll('.inline-pos-input').forEach(input => {
+          input.addEventListener('change', e => {
+            const id = e.target.getAttribute('data-id');
+            const field = e.target.getAttribute('data-field');
+            const val = parseFloat(e.target.value);
+            if (isNaN(val) || val < 0) return;
+            const pos = state.positions.find(p => p.id === id);
+            if (pos) {
+              pos[field] = val;
+              saveState();
+              renderAll();
+            }
+          });
+        });
+
+        // Attach row delete listeners
+        document.querySelectorAll('.btn-delete-row').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-delete-id');
+            const target = state.positions.find(p => p.id === id);
+            state.positions = state.positions.filter(p => p.id !== id);
+            saveState();
+            renderAll();
+            if (target) showToast(`Removed ${target.ticker}.`, 'amber');
+          });
+        });
+      }
+
+      function renderSolverView(metrics, solver) {
+        const badgeEl = document.getElementById('solver-status-badge');
+        const reqEl = document.getElementById('solver-required-injection');
+        const projEl = document.getElementById('solver-projected-total');
+        const listEl = document.getElementById('solver-orders-list');
+        const applyBtn = document.getElementById('btn-apply-solver');
+        const weightNoteEl = document.getElementById('solver-weight-note');
+
+        reqEl.textContent = fmtUSD(solver.requiredInjection);
+        projEl.textContent = `New Total: ${fmtUSD(solver.projectedTotal)}`;
+
+        if (!solver.hasHoldings) {
+          badgeEl.textContent = 'No Holdings';
+          badgeEl.className = 'px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-800 text-zinc-400';
+          listEl.innerHTML = `<div class="p-4 rounded-lg bg-[#09090b] border border-zinc-800/80 text-xs text-zinc-500 text-center">Add positions on the left to calculate exact discrepancy orders.</div>`;
+          applyBtn.classList.add('hidden');
+          weightNoteEl.classList.add('hidden');
+          return;
+        }
+
+        if (solver.unassignedReservePct > 0.5) {
+          weightNoteEl.classList.remove('hidden');
+          weightNoteEl.innerHTML = `Your active targets currently sum to <strong class="tabular text-zinc-100">${solver.totalAssignedPct.toFixed(1)}%</strong>. The remaining <strong class="tabular text-emerald-400">${solver.unassignedReservePct.toFixed(1)}%</strong> represents unfilled Satellite slots held as USDT dry powder so overweight positions dilute cleanly to their exact targets.`;
+        } else {
+          weightNoteEl.classList.add('hidden');
+        }
+
+        if (solver.isBalanced) {
+          badgeEl.textContent = 'Balanced (0 Drift)';
+          badgeEl.className = 'px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/25';
+          applyBtn.classList.add('hidden');
+        } else {
+          badgeEl.textContent = 'Action Needed';
+          badgeEl.className = 'px-2 py-0.5 rounded text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/25';
+          applyBtn.classList.remove('hidden');
+        }
+
+        listEl.innerHTML = solver.orders.map(o => {
+          const isBuy = o.buyAmount > 0 && !o.isReserve;
+          const isReserve = o.isReserve;
+          const isSubDollar = state.minOrderGuard && isBuy && o.buyAmount < 1.0;
+
+          const badgeText = isReserve ? 'RESERVE' : isBuy ? 'BUY' : 'HOLD';
+          const badgeStyle = isReserve
+            ? 'bg-zinc-900 text-zinc-300 border-zinc-700'
+            : isBuy
+            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+            : 'bg-zinc-800 text-zinc-400 border-zinc-700';
+
+          return `
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#09090b] border ${isSubDollar ? 'border-amber-500/40' : 'border-zinc-800/80'} text-xs">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="tabular px-1.5 py-0.5 rounded text-[10px] font-semibold border ${badgeStyle}">${badgeText}</span>
+                  <span class="tabular font-semibold text-zinc-100">${escapeHTML(o.ticker)}</span>
+                  <span class="text-zinc-500 truncate">${escapeHTML(o.tierLabel)}</span>
+                </div>
+                <div class="tabular text-[11px] text-zinc-500 mt-0.5">
+                  ${fmtUSD(o.currentVal)} &rarr; ${fmtUSD(o.postVal)}
+                  ${isSubDollar ? '<span class="text-amber-400 ml-1">&middot; Below $1 min</span>' : ''}
+                </div>
+              </div>
+              <div class="text-right tabular shrink-0">
+                <div class="font-semibold ${isBuy ? 'text-emerald-400' : 'text-zinc-300'}">
+                  ${o.buyAmount > 0 ? '+' + fmtUSD(o.buyAmount) : '$0.00'}
+                </div>
+                <div class="text-[11px] text-zinc-400">${o.postPct.toFixed(1)}% (Goal ${o.targetPct.toFixed(1)}%)</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderPaycheckView(paycheck) {
+        const stratLabel = document.getElementById('paycheck-strategy-label');
+        const stratDesc = document.getElementById('paycheck-strategy-desc');
+        const warnEl = document.getElementById('paycheck-min-warning');
+        const listEl = document.getElementById('paycheck-orders-list');
+        const actionsRow = document.getElementById('paycheck-actions-row');
+
+        if (!paycheck.hasHoldings) {
+          listEl.innerHTML = `<div class="p-4 rounded-lg bg-[#09090b] border border-zinc-800/80 text-xs text-zinc-500 text-center">Add positions to calculate paycheck distribution.</div>`;
+          actionsRow.classList.add('hidden');
+          warnEl.classList.add('hidden');
+          return;
+        }
+
+        actionsRow.classList.remove('hidden');
+
+        if (paycheck.mode === 'dilution') {
+          stratLabel.textContent = 'No-Loss Drift Dilution';
+          stratLabel.className = 'font-semibold text-amber-300';
+          stratDesc.textContent = 'Discrepancy active: routing paycheck into underweight assets first while holding overweight caps at $0.00.';
+        } else {
+          stratLabel.textContent = 'Exact Target % Split';
+          stratLabel.className = 'font-semibold text-emerald-400';
+          stratDesc.textContent = 'Portfolio aligned: distributing paycheck across Core (40%) and active Satellites by their exact assigned target %.';
+        }
+
+        if (state.minOrderGuard && paycheck.microOrders.length > 0) {
+          const names = paycheck.microOrders.map(m => `${m.ticker} (${fmtUSD(m.buyAmount)})`).join(', ');
+          warnEl.classList.remove('hidden');
+          warnEl.innerHTML = `<strong class="font-semibold text-amber-100">Min Order Guard ($1.00):</strong> ${escapeHTML(names)} are under $1.00. Click <strong>Apply &ge;$1 Only</strong> to execute valid $1+ orders and skip sub-$1 dust.`;
+        } else {
+          warnEl.classList.add('hidden');
+        }
+
+        listEl.innerHTML = paycheck.orders.map(o => {
+          const isBuy = o.buyAmount > 0 && !o.isReserve;
+          const isReserve = o.isReserve;
+          const isSubDollar = state.minOrderGuard && isBuy && o.buyAmount < 1.0;
+
+          const badgeText = isReserve ? 'RESERVE' : isBuy ? 'BUY' : 'HOLD';
+          const badgeStyle = isReserve
+            ? 'bg-zinc-900 text-zinc-300 border-zinc-700'
+            : isBuy
+            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+            : 'bg-zinc-800 text-zinc-400 border-zinc-700';
+
+          return `
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#09090b] border ${isSubDollar ? 'border-amber-500/40' : 'border-zinc-800/80'} text-xs">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="tabular px-1.5 py-0.5 rounded text-[10px] font-semibold border ${badgeStyle}">${badgeText}</span>
+                  <span class="tabular font-semibold text-zinc-100">${escapeHTML(o.ticker)}</span>
+                  <span class="text-zinc-500 truncate">${escapeHTML(o.tierLabel)}</span>
+                </div>
+                <div class="tabular text-[11px] text-zinc-500 mt-0.5">
+                  ${fmtUSD(o.currentVal)} &rarr; ${fmtUSD(o.postVal)}
+                </div>
+              </div>
+              <div class="text-right tabular shrink-0">
+                <div class="font-semibold ${isBuy ? 'text-emerald-400' : 'text-zinc-300'}">
+                  ${o.buyAmount > 0 ? '+' + fmtUSD(o.buyAmount) : '$0.00'}
+                </div>
+                <div class="text-[11px] text-zinc-400">${o.postPct.toFixed(1)}%</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function syncTabsAndControls() {
+        const tabSolver = document.getElementById('tab-mode-solver');
+        const tabPaycheck = document.getElementById('tab-mode-paycheck');
+        const viewSolver = document.getElementById('view-mode-solver');
+        const viewPaycheck = document.getElementById('view-mode-paycheck');
+
+        if (state.activeTab === 'solver') {
+          tabSolver.className = 'py-2 px-3 rounded-lg text-xs font-semibold bg-[#18181c] text-emerald-400 border border-zinc-700/80 transition-colors cursor-pointer';
+          tabPaycheck.className = 'py-2 px-3 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 border border-transparent transition-colors cursor-pointer';
+          viewSolver.classList.remove('hidden');
+          viewPaycheck.classList.add('hidden');
+        } else {
+          tabPaycheck.className = 'py-2 px-3 rounded-lg text-xs font-semibold bg-[#18181c] text-emerald-400 border border-zinc-700/80 transition-colors cursor-pointer';
+          tabSolver.className = 'py-2 px-3 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 border border-transparent transition-colors cursor-pointer';
+          viewPaycheck.classList.remove('hidden');
+          viewSolver.classList.add('hidden');
+        }
+
+        document.getElementById('toggle-min-guard').checked = state.minOrderGuard;
+        const paycheckInput = document.getElementById('paycheck-input');
+        if (document.activeElement !== paycheckInput) {
+          paycheckInput.value = Number(state.paycheckAmount).toFixed(2);
+        }
+      }
+
+      // Apply orders helper (updates share quantities at current prices)
+      function applyOrdersToPositions(ordersList, onlyAboveOneDollar = false) {
+        let appliedCount = 0;
+        ordersList.forEach(o => {
+          if (o.isReserve || o.buyAmount <= 0) return;
+          if (onlyAboveOneDollar && o.buyAmount < 1.0) return;
+          const pos = state.positions.find(p => p.id === o.id);
+          if (pos && pos.price > 0) {
+            const addedShares = o.buyAmount / pos.price;
+            pos.qty = Number((pos.qty + addedShares).toFixed(6));
+            appliedCount++;
+          }
+        });
+
+        if (appliedCount === 0) {
+          showToast('No qualifying buy orders (>= $1.00) to apply.', 'amber');
+          return;
+        }
+        saveState();
+        renderAll();
+        showToast(`Updated ${appliedCount} position${appliedCount > 1 ? 's' : ''} with new share quantities.`, 'emerald');
+      }
+
+      // Event Listeners: Quick Add Form
+      const addTierEl = document.getElementById('add-tier');
+      const addTargetEl = document.getElementById('add-target-pct');
+      const addQtyEl = document.getElementById('add-qty');
+      const addPriceEl = document.getElementById('add-price');
+      const previewValEl = document.getElementById('form-preview-value');
+
+      function updateFormPreview() {
+        const q = parseFloat(addQtyEl.value) || 0;
+        const p = parseFloat(addPriceEl.value) || 0;
+        previewValEl.textContent = `Value: ${fmtUSD(q * p)}`;
+      }
+
+      addTierEl.addEventListener('change', () => {
+        const meta = TIER_META[addTierEl.value] || TIER_META.clear;
+        addTargetEl.value = meta.defaultPct.toFixed(1);
+      });
+
+      addQtyEl.addEventListener('input', updateFormPreview);
+      addPriceEl.addEventListener('input', updateFormPreview);
+
+      document.getElementById('quick-add-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const ticker = document.getElementById('add-ticker').value.trim().toUpperCase();
+        const tier = addTierEl.value;
+        const targetPct = parseFloat(addTargetEl.value) || TIER_META[tier].defaultPct;
+        const qty = parseFloat(addQtyEl.value);
+        const price = parseFloat(addPriceEl.value);
+
+        if (!ticker || isNaN(qty) || qty < 0 || isNaN(price) || price <= 0) {
+          showToast('Enter a valid ticker, quantity, and positive price.', 'rose');
+          return;
+        }
+
+        // If ticker already exists, merge shares & update price
+        const existing = state.positions.find(p => p.ticker === ticker);
+        if (existing) {
+          existing.qty = Number((existing.qty + qty).toFixed(6));
+          existing.price = price;
+          existing.tier = tier;
+          existing.targetPct = targetPct;
+          showToast(`Updated ${ticker} (+${fmtQty(qty)} shares at ${fmtUSD(price)}).`, 'emerald');
+        } else {
+          state.positions.push({
+            id: 'pos-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            ticker,
+            tier,
+            targetPct,
+            qty,
+            price
+          });
+          showToast(`Added ${ticker} (${fmtUSD(qty * price)}) to portfolio.`, 'emerald');
+        }
+
+        saveState();
+        document.getElementById('add-ticker').value = '';
+        addQtyEl.value = '';
+        addPriceEl.value = '';
+        updateFormPreview();
+        renderAll();
+      });
+
+      // Mode Tabs & Controls
+      document.getElementById('tab-mode-solver').addEventListener('click', () => {
+        state.activeTab = 'solver';
+        saveState();
+        syncTabsAndControls();
+      });
+
+      document.getElementById('tab-mode-paycheck').addEventListener('click', () => {
+        state.activeTab = 'paycheck';
+        saveState();
+        syncTabsAndControls();
+      });
+
+      document.getElementById('toggle-min-guard').addEventListener('change', e => {
+        state.minOrderGuard = e.target.checked;
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById('paycheck-input').addEventListener('input', e => {
+        state.paycheckAmount = Math.max(0, parseFloat(e.target.value) || 0);
+        document.querySelectorAll('.paycheck-preset').forEach(btn => {
+          btn.className = 'paycheck-preset tabular py-1.5 rounded-lg text-xs font-medium bg-[#09090b] text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition-colors cursor-pointer';
+        });
+        saveState();
+        renderAll();
+      });
+
+      document.querySelectorAll('.paycheck-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const amt = parseFloat(btn.getAttribute('data-paycheck')) || 10;
+          state.paycheckAmount = amt;
+          document.getElementById('paycheck-input').value = amt.toFixed(2);
+          document.querySelectorAll('.paycheck-preset').forEach(b => {
+            b.className = 'paycheck-preset tabular py-1.5 rounded-lg text-xs font-medium bg-[#09090b] text-zinc-300 border border-zinc-800 hover:border-zinc-700 transition-colors cursor-pointer';
+          });
+          btn.className = 'paycheck-preset tabular py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors cursor-pointer';
+          saveState();
+          renderAll();
+        });
+      });
+
+      document.getElementById('btn-apply-solver').addEventListener('click', () => {
+        if (!lastSolverResult) return;
+        applyOrdersToPositions(lastSolverResult.orders, false);
+      });
+
+      document.getElementById('btn-apply-paycheck-exact').addEventListener('click', () => {
+        if (!lastPaycheckResult) return;
+        applyOrdersToPositions(lastPaycheckResult.orders, false);
+      });
+
+      document.getElementById('btn-apply-paycheck-consolidated').addEventListener('click', () => {
+        if (!lastPaycheckResult) return;
+        applyOrdersToPositions(lastPaycheckResult.orders, true);
+      });
+
+      // Export JSON
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `bstocks-40-60-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Exported JSON backup.', 'emerald');
+      });
+
+      // Import JSON
+      document.getElementById('input-import-json').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = evt => {
+          try {
+            const parsed = JSON.parse(evt.target.result);
+            if (!Array.isArray(parsed.positions)) throw new Error('Invalid structure');
+            state.positions = parsed.positions;
+            saveState();
+            renderAll();
+            showToast('Imported positions successfully.', 'emerald');
+          } catch (err) {
+            showToast('Invalid JSON backup file.', 'rose');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Two-step Clear All button (Zero confirm() popup)
+      let clearArmed = false;
+      let clearTimer = null;
+      const clearBtn = document.getElementById('btn-clear-all');
+      clearBtn.addEventListener('click', () => {
+        if (!clearArmed) {
+          clearArmed = true;
+          clearBtn.textContent = 'Confirm Clear?';
+          clearBtn.classList.add('border-rose-500/60', 'text-rose-300');
+          clearTimer = setTimeout(() => {
+            clearArmed = false;
+            clearBtn.innerHTML = `
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                <path d="M10 11v6M14 11v6" />
+              </svg>
+              Clear All
+            `;
+            clearBtn.classList.remove('border-rose-500/60', 'text-rose-300');
+          }, 3500);
+        } else {
+          clearTimeout(clearTimer);
+          clearArmed = false;
+          state = JSON.parse(JSON.stringify(EMPTY_DEFAULT_STATE));
+          saveState();
+          renderAll();
+          clearBtn.innerHTML = `
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <path d="M10 11v6M14 11v6" />
+            </svg>
+            Clear All
+          `;
+          clearBtn.classList.remove('border-rose-500/60', 'text-rose-300');
+          showToast('Cleared all positions to empty state.', 'amber');
+        }
+      });
+
+      // Initial render
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
